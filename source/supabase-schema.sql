@@ -240,15 +240,29 @@ create policy "entries_validate" on public.time_entries
     and validated_by = auth.uid()
   );
 
--- suppression : sa propre saisie tant qu'elle est en attente
--- (les parents peuvent aussi supprimer une saisie en attente de la nounou)
+-- modification : chacun peut modifier sa propre saisie tant qu'elle est en attente
+drop policy if exists "entries_edit_own" on public.time_entries;
+create policy "entries_edit_own" on public.time_entries
+  for update to authenticated
+  using (month_closed = false and status = 'pending' and entered_by = auth.uid())
+  with check (status = 'pending' and entered_by = auth.uid());
+
+-- admin : les parents peuvent modifier toute saisie d'un mois non clôturé
+drop policy if exists "entries_edit_parent" on public.time_entries;
+create policy "entries_edit_parent" on public.time_entries
+  for update to authenticated
+  using (month_closed = false and public.my_role() = 'parent')
+  with check (month_closed = false and public.my_role() = 'parent');
+
+-- suppression : sa propre saisie en attente ; les parents (admin) : toute
+-- saisie d'un mois non clôturé, même validée
 drop policy if exists "entries_delete" on public.time_entries;
 create policy "entries_delete" on public.time_entries
   for delete to authenticated
   using (
     month_closed = false
-    and status = 'pending'
-    and (entered_by = auth.uid() or public.my_role() = 'parent')
+    and (public.my_role() = 'parent'
+         or (entered_by = auth.uid() and status = 'pending'))
   );
 
 -- closed_months : lecture pour tous les connectés,
